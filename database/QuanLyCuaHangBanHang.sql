@@ -52,7 +52,7 @@ CREATE TABLE dbo.NHANVIEN (
 GO
 
 /* ----------------------------------------------------------------------------
-   2. BẢNG TAIKHOAN - Thông tin tài khoản đăng nhập & phân quyền (1-1 NHANVIEN)
+   2. BẢNG TAIKHOAN - Tài khoản đăng nhập & phân quyền (quan hệ 1 - 0..1 với NHANVIEN)
    ---------------------------------------------------------------------------- */
 CREATE TABLE dbo.TAIKHOAN (
     MaTK         VARCHAR(15)   NOT NULL,
@@ -107,8 +107,8 @@ CREATE TABLE dbo.SANPHAM (
     DonViTinh      NVARCHAR(30)   NOT NULL,
     GiaNhap        DECIMAL(15, 0) NOT NULL,
     GiaBan         DECIMAL(15, 0) NOT NULL,
-    SoLuongTon     INT            NOT NULL CONSTRAINT DF_SP_Ton      DEFAULT (0),
-    MucTonToiThieu INT            NOT NULL CONSTRAINT DF_SP_TonMin   DEFAULT (10),
+    SoLuongTon     INT            NOT NULL CONSTRAINT DF_SP_Ton       DEFAULT (0),
+    MucTonToiThieu INT            NOT NULL CONSTRAINT DF_SP_TonMin    DEFAULT (10),
     TrangThai      NVARCHAR(30)   NOT NULL CONSTRAINT DF_SP_TrangThai DEFAULT (N'Đang kinh doanh'),
     MaLoai         VARCHAR(15)    NOT NULL,
     CONSTRAINT PK_SANPHAM              PRIMARY KEY (MaSP),
@@ -208,10 +208,10 @@ CREATE TABLE dbo.CHITIETPHIEUNHAP (
 GO
 
 /* ============================================================================
-   TRIGGER ĐẢM BẢO QUY TẮC NGHIỆP VỤ TỒN KHO VÀ TỔNG TIỀN
+   TRIGGER ĐẢM BẢO QUY TẮC NGHIỆP VỤ TỒN KHO, TỔNG TIỀN VÀ HỦY CHỨNG TỪ
    ============================================================================ */
 
-/* Trigger 1: Khi lập chi tiết hóa đơn -> Kiểm tra đủ tồn kho, trừ tồn & cập nhật TongTien */
+/* Trigger 1: Khi lập chi tiết hóa đơn -> Kiểm tra đủ tồn, trừ tồn & tính TongTien */
 CREATE TRIGGER dbo.TR_CTHD_Insert_CapNhatTonKho
 ON dbo.CHITIETHOADON
 AFTER INSERT
@@ -221,9 +221,9 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
-        FROM inserted i
-        JOIN dbo.SANPHAM sp ON sp.MaSP = i.MaSP
-        WHERE sp.SoLuongTon < i.SoLuong
+        FROM (SELECT MaSP, SUM(SoLuong) AS TongBan FROM inserted GROUP BY MaSP) agg
+        JOIN dbo.SANPHAM sp ON sp.MaSP = agg.MaSP
+        WHERE sp.SoLuongTon < agg.TongBan
     )
     BEGIN
         RAISERROR (N'Số lượng tồn kho không đủ để xuất bán sản phẩm!', 16, 1);
@@ -244,7 +244,7 @@ BEGIN
 END;
 GO
 
-/* Trigger 2: Khi lập chi tiết phiếu nhập -> Cộng tồn kho & cập nhật TongTien phiếu nhập */
+/* Trigger 2: Khi lập chi tiết phiếu nhập -> Cộng tồn kho & tính TongTien phiếu nhập */
 CREATE TRIGGER dbo.TR_CTPN_Insert_CapNhatTonKho
 ON dbo.CHITIETPHIEUNHAP
 AFTER INSERT
@@ -265,6 +265,95 @@ BEGIN
 END;
 GO
 
+/* Trigger 3: Khi hủy hóa đơn ('Đã thanh toán' -> 'Đã hủy') -> Tự động hoàn lại tồn kho */
+CREATE TRIGGER dbo.TR_HOADON_Update_HuyHoanTonKho
+ON dbo.HOADON
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(TrangThai) RETURN;
+
+    /* Chặn khôi phục lại hóa đơn đã hủy để tránh sai lệch tồn kho */
+    IF EXISTS (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.MaHD = d.MaHD
+        WHERE d.TrangThai = N'Đã hủy' AND i.TrangThai <> N'Đã hủy'
+    )
+    BEGIN
+        RAISERROR (N'Không được phép mở lại hóa đơn đã hủy!', 16, 1);
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+
+    UPDATE sp
+    SET sp.SoLuongTon = sp.SoLuongTon + agg.TongHoan
+    FROM dbo.SANPHAM sp
+    JOIN (
+        SELECT ct.MaSP, SUM(ct.SoLuong) AS TongHoan
+        FROM inserted i
+        JOIN deleted d ON d.MaHD = i.MaHD
+        JOIN dbo.CHITIETHOADON ct ON ct.MaHD = i.MaHD
+        WHERE d.TrangThai = N'Đã thanh toán' AND i.TrangThai = N'Đã hủy'
+        GROUP BY ct.MaSP
+    ) agg ON agg.MaSP = sp.MaSP;
+END;
+GO
+
+/* Trigger 4: Khi hủy phiếu nhập ('Đã xác nhận' -> 'Đã hủy') -> Trừ lại tồn kho, chặn tồn âm */
+CREATE TRIGGER dbo.TR_PHIEUNHAP_Update_HuyTruTonKho
+ON dbo.PHIEUNHAP
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT UPDATE(TrangThai) RETURN;
+
+    IF EXISTS (
+        SELECT 1 FROM deleted d JOIN inserted i ON i.MaPN = d.MaPN
+        WHERE d.TrangThai = N'Đã hủy' AND i.TrangThai <> N'Đã hủy'
+    )
+    BEGIN
+        RAISERROR (N'Không được phép mở lại phiếu nhập đã hủy!', 16, 1);
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+
+    /* Kiểm tra không để SoLuongTon bị âm nếu hàng nhập đã được xuất bán một phần */
+    IF EXISTS (
+        SELECT 1
+        FROM (
+            SELECT ct.MaSP, SUM(ct.SoLuongNhap) AS TongTru
+            FROM inserted i
+            JOIN deleted d ON d.MaPN = i.MaPN
+            JOIN dbo.CHITIETPHIEUNHAP ct ON ct.MaPN = i.MaPN
+            WHERE d.TrangThai = N'Đã xác nhận' AND i.TrangThai = N'Đã hủy'
+            GROUP BY ct.MaSP
+        ) agg
+        JOIN dbo.SANPHAM sp ON sp.MaSP = agg.MaSP
+        WHERE sp.SoLuongTon < agg.TongTru
+    )
+    BEGIN
+        RAISERROR (N'Không thể hủy phiếu nhập vì tồn kho hiện tại nhỏ hơn số lượng đã nhập (tránh tồn âm)!', 16, 1);
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+
+    UPDATE sp
+    SET sp.SoLuongTon = sp.SoLuongTon - agg.TongTru
+    FROM dbo.SANPHAM sp
+    JOIN (
+        SELECT ct.MaSP, SUM(ct.SoLuongNhap) AS TongTru
+        FROM inserted i
+        JOIN deleted d ON d.MaPN = i.MaPN
+        JOIN dbo.CHITIETPHIEUNHAP ct ON ct.MaPN = i.MaPN
+        WHERE d.TrangThai = N'Đã xác nhận' AND i.TrangThai = N'Đã hủy'
+        GROUP BY ct.MaSP
+    ) agg ON agg.MaSP = sp.MaSP;
+END;
+GO
+
 /* ============================================================================
    DỮ LIỆU MẪU MINH HỌA (TÌNH HUỐNG GIẢ ĐỊNH CỬA HÀNG MINH KHANG)
    ============================================================================ */
@@ -279,25 +368,25 @@ INSERT INTO dbo.TAIKHOAN (MaTK, TenDangNhap, MatKhauHash, VaiTro, MaNV) VALUES
 ('TK003', 'nv.hoangphuc', 'sha256$demo_hash_nv003', N'Nhân viên', 'NV003');
 
 INSERT INTO dbo.LOAISANPHAM (MaLoai, TenLoai, MoTa) VALUES
-('LSP01', N'Đồ dùng nhà bếp',   N'Nồi, chảo, bình giữ nhiệt, hộp thực phẩm'),
-('LSP02', N'Dụng cụ vệ sinh',   N'Chổi lau nhà, nước lau sàn, nước rửa chén'),
-('LSP03', N'Hóa mỹ phẩm',       N'Dầu gội, sữa tắm, bột giặt, nước xả vải'),
+('LSP01', N'Đồ dùng nhà bếp',     N'Nồi, chảo, bình giữ nhiệt, hộp thực phẩm'),
+('LSP02', N'Dụng cụ vệ sinh',     N'Chổi lau nhà, nước lau sàn, nước rửa chén'),
+('LSP03', N'Hóa mỹ phẩm',         N'Dầu gội, sữa tắm, bột giặt, nước xả vải'),
 ('LSP04', N'Thực phẩm & Đồ uống', N'Mì gói, dầu ăn, nước mắm, trà đóng chai'),
-('LSP05', N'Tiện ích gia đình', N'Ổ cắm điện, pin, móc áo, hộp đựng đồ');
+('LSP05', N'Tiện ích gia đình',   N'Ổ cắm điện, pin, móc áo, hộp đựng đồ');
 
 INSERT INTO dbo.SANPHAM (MaSP, TenSP, DonViTinh, GiaNhap, GiaBan, SoLuongTon, MucTonToiThieu, MaLoai) VALUES
-('SP001', N'Chảo chống dính Sunhouse 26cm',    N'Cái',  145000, 195000, 28, 10, 'LSP01'),
-('SP002', N'Bình giữ nhiệt Inox 500ml',        N'Cái',   95000, 149000, 35, 10, 'LSP01'),
-('SP003', N'Nước rửa chén Sunlight chanh 3.6kg', N'Can', 78000,  99000, 42, 15, 'LSP02'),
-('SP004', N'Bộ cây lau nhà xoay 360 độ',       N'Bộ',   180000, 245000,  8, 10, 'LSP02'),
-('SP005', N'Nước giặt OMO Matic túi 3.6kg',    N'Túi',  152000, 189000, 30, 12, 'LSP03'),
-('SP006', N'Dầu ăn Simply đậu nành 2L',        N'Chai',  92000, 118000, 45, 15, 'LSP04'),
-('SP007', N'Ổ cắm điện 6 lỗ có công tắc 3m',   N'Cái',   82000, 115000, 19, 10, 'LSP05');
+('SP001', N'Chảo chống dính Sunhouse 26cm',      N'Cái',  145000, 195000, 28, 10, 'LSP01'),
+('SP002', N'Bình giữ nhiệt Inox 500ml',          N'Cái',   95000, 149000, 35, 10, 'LSP01'),
+('SP003', N'Nước rửa chén Sunlight chanh 3.6kg', N'Can',   78000,  99000, 42, 15, 'LSP02'),
+('SP004', N'Bộ cây lau nhà xoay 360 độ',         N'Bộ',   180000, 245000,  8, 10, 'LSP02'),
+('SP005', N'Nước giặt OMO Matic túi 3.6kg',      N'Túi',  152000, 189000, 30, 12, 'LSP03'),
+('SP006', N'Dầu ăn Simply đậu nành 2L',          N'Chai',  92000, 118000, 45, 15, 'LSP04'),
+('SP007', N'Ổ cắm điện 6 lỗ có công tắc 3m',     N'Cái',   82000, 115000, 19, 10, 'LSP05');
 
 INSERT INTO dbo.KHACHHANG (MaKH, HoTen, SoDienThoai, DiaChi, Email) VALUES
-('KH001', N'Phạm Quốc Bảo',    '0912345601', N'Phường 2, TP. Tân An, Long An', 'quocbao@email.vn'),
+('KH001', N'Phạm Quốc Bảo',     '0912345601', N'Phường 2, TP. Tân An, Long An', 'quocbao@email.vn'),
 ('KH002', N'Nguyễn Thị Lan Anh','0912345602', N'Phường 4, TP. Tân An, Long An', 'lananh@email.vn'),
-('KH003', N'Võ Văn Tấn',       '0912345603', N'Thủ Thừa, Long An',             NULL);
+('KH003', N'Võ Văn Tấn',        '0912345603', N'Thủ Thừa, Long An',             NULL);
 
 INSERT INTO dbo.NHACUNGCAP (MaNCC, TenNCC, SoDienThoai, Email, DiaChi) VALUES
 ('NCC01', N'Công ty TNHH Phân phối Gia dụng Miền Nam', '02838123401', 'kinhdoanh@giadungmn.vn', N'Quận 6, TP.HCM'),
