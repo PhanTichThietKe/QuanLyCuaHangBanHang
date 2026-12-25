@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Tóm tắt đề tài & Nội dung báo cáo (4 Chương – 68 trang A4)
+## 2. Tóm tắt đề tài & Nội dung báo cáo (4 Chương – 83 trang A4)
 
 - **Chương 1. Cơ sở lý thuyết:** HTTT, MIS, vòng đời SDLC (chọn Iterative Waterfall), phương pháp khảo sát, so sánh hướng cấu trúc – hướng đối tượng, quy tắc cân bằng BFD/DFD, chuẩn UML 2.5, ERD ký hiệu Chen (thực thể yếu, liên kết N–N, bản số & sự tham gia), chuẩn hóa 1NF–3NF & phi chuẩn hóa có chủ đích, Transaction ACID/Trigger/SQL Server, kiến trúc Client–Server 2 tầng vs 3 tầng (LAN, TCP/IP, HTTPS/TLS, REST/JSON), bảo mật RBAC/Hash/Backup và nguyên tắc UI/UX.
 - **Chương 2. Khảo sát và xác định yêu cầu hệ thống:** Tình huống mô phỏng *Cửa hàng Bán lẻ Gia dụng & Tiêu dùng Minh Khang*, hiện trạng, quy trình nghiệp vụ, đề xuất hệ thống Client–Server 3 tầng, 10 nhóm yêu cầu chức năng (`F01`–`F10`), 6 yêu cầu phi chức năng (`NFR01`–`NFR06`) và 10 quy tắc nghiệp vụ (`BR01`–`BR10`).
@@ -28,8 +28,8 @@
 ```text
 QuanLyCuaHangBanHang/
 ├── README.md                                          # Tài liệu tổng quan dự án
-├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx      # Báo cáo Word chính thức (4 chương, 68 trang, Mục lục/Hình/Bảng 147/147)
-├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf       # Bản xuất PDF (xem trực tiếp trên GitHub)
+├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx      # Báo cáo Word chính thức (4 chương, 83 trang, Mục lục/Hình/Bảng 147/147)
+├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf       # Bản xuất PDF (xem trực tiếp trên GitHub)
 ├── database/
 │   └── QuanLyCuaHangBanHang.sql                       # Kịch bản T-SQL: 10 bảng chuẩn 3NF, 04 Trigger (lập & hủy) & dữ liệu mẫu
 ├── diagrams/
@@ -64,8 +64,8 @@ QuanLyCuaHangBanHang/
 
 ## 4. Liên kết xem nhanh tài liệu chính
 
-- **Báo cáo Word (.docx):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx)
-- **Báo cáo PDF (.pdf):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf)
+- **Báo cáo Word (.docx):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx)
+- **Báo cáo PDF (.pdf):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf)
 - **Kịch bản SQL Server (10 bảng 3NF + 4 Trigger):** [database/QuanLyCuaHangBanHang.sql](./database/QuanLyCuaHangBanHang.sql)
 - **Tệp sơ đồ nguồn Draw.io (16 tab):** [diagrams/SoDo_QuanLyCuaHangBanHang.drawio](./diagrams/SoDo_QuanLyCuaHangBanHang.drawio)
 
