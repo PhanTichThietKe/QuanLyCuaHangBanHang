@@ -28,8 +28,8 @@
 ```text
 QuanLyCuaHangBanHang/
 ├── README.md                                          # Tài liệu tổng quan dự án
-├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx      # Báo cáo Word chính thức (4 chương, 83 trang, Mục lục/Hình/Bảng 147/147)
-├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf       # Bản xuất PDF (xem trực tiếp trên GitHub)
+├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx      # Báo cáo Word chính thức (4 chương, 83 trang, Mục lục/Hình/Bảng 147/147)
+├── BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf       # Bản xuất PDF (xem trực tiếp trên GitHub)
 ├── database/
 │   └── QuanLyCuaHangBanHang.sql                       # Kịch bản T-SQL: 10 bảng chuẩn 3NF, 04 Trigger (lập & hủy) & dữ liệu mẫu
 ├── diagrams/
@@ -64,8 +64,8 @@ QuanLyCuaHangBanHang/
 
 ## 4. Liên kết xem nhanh tài liệu chính
 
-- **Báo cáo Word (.docx):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.docx)
-- **Báo cáo PDF (.pdf):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy_v4.pdf)
+- **Báo cáo Word (.docx):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.docx)
+- **Báo cáo PDF (.pdf):** [BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf](./BaoCao_QuanLyCuaHangBanHang_NhomThinhDuy.pdf)
 - **Kịch bản SQL Server (10 bảng 3NF + 4 Trigger):** [database/QuanLyCuaHangBanHang.sql](./database/QuanLyCuaHangBanHang.sql)
 - **Tệp sơ đồ nguồn Draw.io (16 tab):** [diagrams/SoDo_QuanLyCuaHangBanHang.drawio](./diagrams/SoDo_QuanLyCuaHangBanHang.drawio)
 
