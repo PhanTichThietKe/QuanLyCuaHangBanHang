@@ -6,7 +6,7 @@
      - Võ Phạm Hoàng Duy       (MSSV: 2452010031)
    Môn học: Phân tích và Thiết kế Hệ thống Thông tin
    GVHD   : Th.S Ngô Văn Linh
-   Hệ quản trị CSDL: Microsoft SQL Server (T-SQL) - 10 bảng chuẩn 3NF
+   Hệ quản trị CSDL: Microsoft SQL Server (T-SQL) - 10 bảng chuẩn 3NF & 08 Trigger
    ============================================================================ */
 
 IF DB_ID(N'QuanLyCuaHangBanHang') IS NULL
@@ -148,7 +148,7 @@ CREATE TABLE dbo.CHITIETHOADON (
     DonGiaBan  DECIMAL(15, 0) NOT NULL,
     ThanhTien  AS (CAST(SoLuong AS DECIMAL(15, 0)) * DonGiaBan) PERSISTED,
     CONSTRAINT PK_CHITIETHOADON         PRIMARY KEY (MaHD, MaSP),
-    CONSTRAINT FK_CTHD_HOADON           FOREIGN KEY (MaHD) REFERENCES dbo.HOADON(MaHD) ON DELETE CASCADE,
+    CONSTRAINT FK_CTHD_HOADON           FOREIGN KEY (MaHD) REFERENCES dbo.HOADON(MaHD) ON DELETE NO ACTION,
     CONSTRAINT FK_CTHD_SANPHAM          FOREIGN KEY (MaSP) REFERENCES dbo.SANPHAM(MaSP),
     CONSTRAINT CK_CTHD_SoLuong          CHECK (SoLuong > 0),
     CONSTRAINT CK_CTHD_DonGiaBan        CHECK (DonGiaBan > 0)
@@ -200,7 +200,7 @@ CREATE TABLE dbo.CHITIETPHIEUNHAP (
     DonGiaNhap  DECIMAL(15, 0) NOT NULL,
     ThanhTien   AS (CAST(SoLuongNhap AS DECIMAL(15, 0)) * DonGiaNhap) PERSISTED,
     CONSTRAINT PK_CHITIETPHIEUNHAP  PRIMARY KEY (MaPN, MaSP),
-    CONSTRAINT FK_CTPN_PHIEUNHAP    FOREIGN KEY (MaPN) REFERENCES dbo.PHIEUNHAP(MaPN) ON DELETE CASCADE,
+    CONSTRAINT FK_CTPN_PHIEUNHAP    FOREIGN KEY (MaPN) REFERENCES dbo.PHIEUNHAP(MaPN) ON DELETE NO ACTION,
     CONSTRAINT FK_CTPN_SANPHAM      FOREIGN KEY (MaSP) REFERENCES dbo.SANPHAM(MaSP),
     CONSTRAINT CK_CTPN_SoLuongNhap  CHECK (SoLuongNhap > 0),
     CONSTRAINT CK_CTPN_DonGiaNhap   CHECK (DonGiaNhap > 0)
@@ -351,6 +351,74 @@ BEGIN
         WHERE d.TrangThai = N'Đã xác nhận' AND i.TrangThai = N'Đã hủy'
         GROUP BY ct.MaSP
     ) agg ON agg.MaSP = sp.MaSP;
+END;
+GO
+
+/* Trigger 5: Chặn DELETE vật lý trên HOADON để tránh sai lệch tồn kho & doanh thu */
+CREATE TRIGGER dbo.TR_HOADON_PreventDelete
+ON dbo.HOADON
+INSTEAD OF DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    RAISERROR (N'Không được phép xóa vật lý hóa đơn! Hãy chuyển TrangThai sang Đã hủy để hoàn tồn kho.', 16, 1);
+    ROLLBACK TRANSACTION;
+END;
+GO
+
+/* Trigger 6: Chặn DELETE vật lý trên PHIEUNHAP để tránh sai lệch tồn kho */
+CREATE TRIGGER dbo.TR_PHIEUNHAP_PreventDelete
+ON dbo.PHIEUNHAP
+INSTEAD OF DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    RAISERROR (N'Không được phép xóa vật lý phiếu nhập! Hãy chuyển TrangThai sang Đã hủy để trừ tồn kho.', 16, 1);
+    ROLLBACK TRANSACTION;
+END;
+GO
+
+/* Trigger 7: Chặn UPDATE/DELETE dòng chi tiết trên hóa đơn đã thanh toán hoặc đã hủy */
+CREATE TRIGGER dbo.TR_CTHD_PreventUpdateDelete
+ON dbo.CHITIETHOADON
+AFTER UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.HOADON hd
+        WHERE hd.MaHD IN (SELECT MaHD FROM deleted UNION SELECT MaHD FROM inserted)
+          AND hd.TrangThai IN (N'Đã thanh toán', N'Đã hủy')
+    )
+    BEGIN
+        RAISERROR (N'Không được sửa hoặc xóa chi tiết hóa đơn đã thanh toán/đã hủy nhằm bảo toàn tồn kho!', 16, 1);
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
+END;
+GO
+
+/* Trigger 8: Chặn UPDATE/DELETE dòng chi tiết trên phiếu nhập đã xác nhận hoặc đã hủy */
+CREATE TRIGGER dbo.TR_CTPN_PreventUpdateDelete
+ON dbo.CHITIETPHIEUNHAP
+AFTER UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo.PHIEUNHAP pn
+        WHERE pn.MaPN IN (SELECT MaPN FROM deleted UNION SELECT MaPN FROM inserted)
+          AND pn.TrangThai IN (N'Đã xác nhận', N'Đã hủy')
+    )
+    BEGIN
+        RAISERROR (N'Không được sửa hoặc xóa chi tiết phiếu nhập đã xác nhận/đã hủy nhằm bảo toàn tồn kho!', 16, 1);
+        ROLLBACK TRANSACTION;
+        RETURN;
+    END
 END;
 GO
 
